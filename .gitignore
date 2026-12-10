@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.env
+
+# VS Code
+.vscode/
+
+# Secrets
+*.pem
+*.key
+secrets.json
+
+# Local deployment parameters
+infrastructure/dev.parameters.json
+
+# Sensitive documents
+*.pdf
+*.docx

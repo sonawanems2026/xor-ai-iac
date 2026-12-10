@@ -1,0 +1,5 @@
+[
+  {"question":"What is the minimum password length?","must_cite_source":true},
+  {"question":"How often must passwords be changed?","must_cite_source":true},
+  {"question":"What is the policy for failed sign-in attempts?","must_cite_source":true}
+]

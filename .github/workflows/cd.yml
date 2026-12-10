@@ -1,0 +1,92 @@
+name: CD - DEV to PROD
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: itt-ai-release
+  cancel-in-progress: false
+jobs:
+  build-and-deploy-dev:
+    runs-on: ubuntu-latest
+    environment: dev
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+      app_url: ${{ steps.deploy.outputs.app_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Build and push
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          az acr login -n "${{ vars.ACR_NAME }}"
+          IMAGE="${{ vars.ACR_NAME }}.azurecr.io/itt-ai-api:${GITHUB_SHA}"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE" 2>/dev/null || true)
+          if [ -z "$DIGEST" ]; then
+            DIGEST=$(az acr manifest show-metadata --registry "${{ vars.ACR_NAME }}" --name "itt-ai-api:${GITHUB_SHA}" --query digest -o tsv)
+            DIGEST="${{ vars.ACR_NAME }}.azurecr.io/itt-ai-api@${DIGEST}"
+          fi
+          echo "image=$DIGEST" >> "$GITHUB_OUTPUT"
+      - name: Deploy DEV
+        id: deploy
+        shell: bash
+        env:
+          OPENAI_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
+          SEARCH_KEY: ${{ secrets.SEARCH_QUERY_KEY }}
+        run: |
+          set -euo pipefail
+          IMAGE="${{ steps.image.outputs.image }}"
+          if az containerapp show -g "${{ vars.RESOURCE_GROUP }}" -n "${{ vars.CONTAINER_APP_NAME }}" >/dev/null 2>&1; then
+            az containerapp secret set -g "${{ vars.RESOURCE_GROUP }}" -n "${{ vars.CONTAINER_APP_NAME }}" --secrets openai-key="$OPENAI_KEY" search-key="$SEARCH_KEY"
+            az containerapp update -g "${{ vars.RESOURCE_GROUP }}" -n "${{ vars.CONTAINER_APP_NAME }}" --image "$IMAGE" --set-env-vars SEARCH_ENDPOINT="${{ vars.SEARCH_ENDPOINT }}" SEARCH_INDEX="${{ vars.SEARCH_INDEX }}" AZURE_OPENAI_ENDPOINT="${{ vars.AZURE_OPENAI_ENDPOINT }}" CHAT_DEPLOYMENT="${{ vars.CHAT_DEPLOYMENT }}" AZURE_OPENAI_API_VERSION="${{ vars.AZURE_OPENAI_API_VERSION }}" AZURE_OPENAI_API_KEY=secretref:openai-key SEARCH_QUERY_KEY=secretref:search-key
+          else
+            az containerapp create -g "${{ vars.RESOURCE_GROUP }}" -n "${{ vars.CONTAINER_APP_NAME }}" --environment "${{ vars.CONTAINER_ENV_NAME }}" --image "$IMAGE" --target-port 8000 --ingress external --registry-server "${{ vars.ACR_NAME }}.azurecr.io" --registry-identity system --secrets openai-key="$OPENAI_KEY" search-key="$SEARCH_KEY" --env-vars SEARCH_ENDPOINT="${{ vars.SEARCH_ENDPOINT }}" SEARCH_INDEX="${{ vars.SEARCH_INDEX }}" AZURE_OPENAI_ENDPOINT="${{ vars.AZURE_OPENAI_ENDPOINT }}" CHAT_DEPLOYMENT="${{ vars.CHAT_DEPLOYMENT }}" AZURE_OPENAI_API_VERSION="${{ vars.AZURE_OPENAI_API_VERSION }}" AZURE_OPENAI_API_KEY=secretref:openai-key SEARCH_QUERY_KEY=secretref:search-key
+          fi
+          URL=$(az containerapp show -g "${{ vars.RESOURCE_GROUP }}" -n "${{ vars.CONTAINER_APP_NAME }}" --query properties.configuration.ingress.fqdn -o tsv)
+          echo "app_url=https://$URL" >> "$GITHUB_OUTPUT"
+      - name: DEV smoke and sample evaluation
+        env:
+          APP_BASE_URL: ${{ steps.deploy.outputs.app_url }}
+        run: |
+          pip install -r requirements.txt
+          pytest -q tests/test_integration.py
+          python tests/evaluate_live.py
+  deploy-prod:
+    needs: build-and-deploy-dev
+    runs-on: ubuntu-latest
+    environment: prod # Set required reviewers in GitHub settings
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy same digest to PROD
+        shell: bash
+        env:
+          OPENAI_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
+          SEARCH_KEY: ${{ secrets.SEARCH_QUERY_KEY }}
+        run: |
+          set -euo pipefail
+          IMAGE="${{ needs.build-and-deploy-dev.outputs.image }}"
+          # PROD identity must have AcrPull access to the DEV ACR containing the immutable image.
+          if az containerapp show -g "${{ vars.RESOURCE_GROUP }}" -n "${{ vars.CONTAINER_APP_NAME }}" >/dev/null 2>&1; then
+            az containerapp secret set -g "${{ vars.RESOURCE_GROUP }}" -n "${{ vars.CONTAINER_APP_NAME }}" --secrets openai-key="$OPENAI_KEY" search-key="$SEARCH_KEY"
+            az containerapp update -g "${{ vars.RESOURCE_GROUP }}" -n "${{ vars.CONTAINER_APP_NAME }}" --image "$IMAGE" --set-env-vars SEARCH_ENDPOINT="${{ vars.SEARCH_ENDPOINT }}" SEARCH_INDEX="${{ vars.SEARCH_INDEX }}" AZURE_OPENAI_ENDPOINT="${{ vars.AZURE_OPENAI_ENDPOINT }}" CHAT_DEPLOYMENT="${{ vars.CHAT_DEPLOYMENT }}" AZURE_OPENAI_API_VERSION="${{ vars.AZURE_OPENAI_API_VERSION }}" AZURE_OPENAI_API_KEY=secretref:openai-key SEARCH_QUERY_KEY=secretref:search-key
+          else
+            az containerapp create -g "${{ vars.RESOURCE_GROUP }}" -n "${{ vars.CONTAINER_APP_NAME }}" --environment "${{ vars.CONTAINER_ENV_NAME }}" --image "$IMAGE" --target-port 8000 --ingress external --registry-server "${IMAGE%%/*}" --registry-identity system --secrets openai-key="$OPENAI_KEY" search-key="$SEARCH_KEY" --env-vars SEARCH_ENDPOINT="${{ vars.SEARCH_ENDPOINT }}" SEARCH_INDEX="${{ vars.SEARCH_INDEX }}" AZURE_OPENAI_ENDPOINT="${{ vars.AZURE_OPENAI_ENDPOINT }}" CHAT_DEPLOYMENT="${{ vars.CHAT_DEPLOYMENT }}" AZURE_OPENAI_API_VERSION="${{ vars.AZURE_OPENAI_API_VERSION }}" AZURE_OPENAI_API_KEY=secretref:openai-key SEARCH_QUERY_KEY=secretref:search-key
+          fi
+          URL=$(az containerapp show -g "${{ vars.RESOURCE_GROUP }}" -n "${{ vars.CONTAINER_APP_NAME }}" --query properties.configuration.ingress.fqdn -o tsv)
+          curl --fail --retry 8 --retry-delay 5 "https://$URL/health"

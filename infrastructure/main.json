@@ -1,0 +1,211 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.48.1.52935",
+      "templateHash": "11656719969662108027"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]"
+    },
+    "resources": {
+      "type": "object"
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "deploy-itt-foundry-dev",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "config": {
+            "value": "[parameters('resources').foundry]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.48.1.52935",
+              "templateHash": "14628136184869704266"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string"
+            },
+            "config": {
+              "type": "object"
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.CognitiveServices/accounts",
+              "apiVersion": "2025-06-01",
+              "name": "[parameters('config').name]",
+              "location": "[parameters('location')]",
+              "kind": "AIServices",
+              "sku": {
+                "name": "[parameters('config').sku]"
+              },
+              "identity": {
+                "type": "SystemAssigned"
+              },
+              "properties": {
+                "allowProjectManagement": true,
+                "customSubDomainName": "[parameters('config').name]",
+                "publicNetworkAccess": "Enabled",
+                "disableLocalAuth": false
+              }
+            },
+            {
+              "type": "Microsoft.CognitiveServices/accounts/projects",
+              "apiVersion": "2025-06-01",
+              "name": "[format('{0}/{1}', parameters('config').name, parameters('config').projectName)]",
+              "location": "[parameters('location')]",
+              "identity": {
+                "type": "SystemAssigned"
+              },
+              "properties": {
+                "displayName": "[parameters('config').projectName]",
+                "description": "ITT Password Policy AI Agent POC"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.CognitiveServices/accounts', parameters('config').name)]"
+              ]
+            },
+            {
+              "type": "Microsoft.CognitiveServices/accounts/deployments",
+              "apiVersion": "2025-06-01",
+              "name": "[format('{0}/{1}', parameters('config').name, parameters('config').models.chat.deploymentName)]",
+              "sku": {
+                "name": "[parameters('config').models.chat.sku]",
+                "capacity": "[parameters('config').models.chat.capacity]"
+              },
+              "properties": {
+                "model": {
+                  "format": "OpenAI",
+                  "name": "[parameters('config').models.chat.modelName]",
+                  "version": "[parameters('config').models.chat.modelVersion]"
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.CognitiveServices/accounts', parameters('config').name)]"
+              ]
+            },
+            {
+              "type": "Microsoft.CognitiveServices/accounts/deployments",
+              "apiVersion": "2025-06-01",
+              "name": "[format('{0}/{1}', parameters('config').name, parameters('config').models.embedding.deploymentName)]",
+              "sku": {
+                "name": "[parameters('config').models.embedding.sku]",
+                "capacity": "[parameters('config').models.embedding.capacity]"
+              },
+              "properties": {
+                "model": {
+                  "format": "OpenAI",
+                  "name": "[parameters('config').models.embedding.modelName]",
+                  "version": "[parameters('config').models.embedding.modelVersion]"
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.CognitiveServices/accounts', parameters('config').name)]"
+              ]
+            }
+          ],
+          "outputs": {
+            "foundryName": {
+              "type": "string",
+              "value": "[parameters('config').name]"
+            },
+            "foundryResourceId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.CognitiveServices/accounts', parameters('config').name)]"
+            },
+            "projectName": {
+              "type": "string",
+              "value": "[parameters('config').projectName]"
+            },
+            "projectResourceId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.CognitiveServices/accounts/projects', parameters('config').name, parameters('config').projectName)]"
+            },
+            "chatDeploymentName": {
+              "type": "string",
+              "value": "[parameters('config').models.chat.deploymentName]"
+            },
+            "embeddingDeploymentName": {
+              "type": "string",
+              "value": "[parameters('config').models.embedding.deploymentName]"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "acrLoginServer": {
+      "type": "string",
+      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('resources').containerRegistry.resourceGroup), 'Microsoft.ContainerRegistry/registries', parameters('resources').containerRegistry.name), '2023-07-01').loginServer]"
+    },
+    "logAnalyticsId": {
+      "type": "string",
+      "value": "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('resources').logAnalytics.resourceGroup), 'Microsoft.OperationalInsights/workspaces', parameters('resources').logAnalytics.name)]"
+    },
+    "searchEndpoint": {
+      "type": "string",
+      "value": "[format('https://{0}.search.windows.net', parameters('resources').aiSearch.name)]"
+    },
+    "searchIndexName": {
+      "type": "string",
+      "value": "[parameters('resources').aiSearch.indexName]"
+    },
+    "containerEnvironmentName": {
+      "type": "string",
+      "value": "[parameters('resources').containerAppEnvironment.name]"
+    },
+    "keyVaultName": {
+      "type": "string",
+      "value": "[parameters('resources').keyVault.name]"
+    },
+    "appInsightsConnectionString": {
+      "type": "string",
+      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, parameters('resources').applicationInsights.resourceGroup), 'Microsoft.Insights/components', parameters('resources').applicationInsights.name), '2020-02-02').ConnectionString]"
+    },
+    "foundryName": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'deploy-itt-foundry-dev'), '2025-04-01').outputs.foundryName.value]"
+    },
+    "foundryResourceId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'deploy-itt-foundry-dev'), '2025-04-01').outputs.foundryResourceId.value]"
+    },
+    "foundryProjectId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'deploy-itt-foundry-dev'), '2025-04-01').outputs.projectResourceId.value]"
+    },
+    "chatDeploymentName": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'deploy-itt-foundry-dev'), '2025-04-01').outputs.chatDeploymentName.value]"
+    },
+    "embeddingDeploymentName": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'deploy-itt-foundry-dev'), '2025-04-01').outputs.embeddingDeploymentName.value]"
+    }
+  }
+}
