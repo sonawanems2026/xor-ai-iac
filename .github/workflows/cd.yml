@@ -48,7 +48,7 @@ jobs:
 
       AZURE_ENV_NAME: itt-ai-dev
 
-      AGENT_NAME: itt-password-policy-agent-dev
+      AGENT_NAME: itt-password-policy-agent-cicd-test
 
     steps:
 
