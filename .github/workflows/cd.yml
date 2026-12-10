@@ -19,15 +19,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-
   deploy-dev:
-
     name: Deploy Foundry Agent to DEV
-
     runs-on: ubuntu-latest
-
     environment: dev
-
     timeout-minutes: 30
 
     defaults:
@@ -53,7 +48,7 @@ jobs:
     steps:
 
       # ==========================================
-      # 1. Checkout
+      # 1. Checkout Repository
       # ==========================================
 
       - name: Checkout Repository
@@ -102,6 +97,8 @@ jobs:
             fi
           done
 
+          echo "Configuration validation passed."
+
       # ==========================================
       # 5. Authenticate Using GitHub OIDC
       # ==========================================
@@ -141,15 +138,23 @@ jobs:
 
       - name: Deploy Agent to DEV
         run: |
+          set -euo pipefail
+
           azd deploy --all --no-prompt
 
+          echo "Foundry Agent deployment completed."
+
       # ==========================================
-      # 8. Verify Agent
+      # 8. Verify Agent Deployment
       # ==========================================
 
       - name: Verify Agent Deployment
         run: |
+          set -euo pipefail
+
           azd ai agent show "$AGENT_NAME" --no-prompt
+
+          echo "Agent verification successful."
 
       # ==========================================
       # 9. Smoke Test
@@ -157,6 +162,27 @@ jobs:
 
       - name: Test Agent Invocation
         run: |
-          azd ai agent invoke \
-            "$AGENT_NAME" \
-            "According to the password policy, what is the minimum password length
+          set -euo pipefail
+
+          azd ai agent invoke "$AGENT_NAME" \
+            "Hello, identify yourself." \
+            --new-conversation \
+            --timeout 120 \
+            --no-prompt
+
+          echo "Agent invocation completed successfully."
+
+      # ==========================================
+      # 10. Deployment Summary
+      # ==========================================
+
+      - name: Deployment Summary
+        if: success()
+        run: |
+          echo "## Foundry Agent DEV Deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Status:** Successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Agent:** $AGENT_NAME" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Environment:** DEV" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Project:** $FOUNDRY_PROJECT_ENDPOINT" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Commit:** $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
