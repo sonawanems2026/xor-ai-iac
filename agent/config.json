@@ -1,1 +1,0 @@
-{"agent_name":"itt-password-policy-assistant","knowledge_source":"azure-ai-search","retrieval_top_k":5,"model_deployment_env":"CHAT_DEPLOYMENT","prompt_path":"app/instructions.md"}
