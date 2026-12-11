@@ -68,11 +68,11 @@ output searchEndpoint string = 'https://${search.name}.search.windows.net'
 
 output searchIndexName string = resources.aiSearch.indexName
 
-output containerEnvironmentName string = containerEnv.name
+// output containerEnvironmentName string = containerEnv.name
 
 output keyVaultName string = keyVault.name
 
-output appInsightsConnectionString string = appInsights.properties.ConnectionString
+// output appInsightsConnectionString string = appInsights.properties.ConnectionString
 
 
 // New Foundry Resources
