@@ -1,4 +1,4 @@
 {
   "agent_name": "itt-password-policy-agent-cicd-test",
-  "model": "gpt-4o-mini"
+  "model": "gpt-4.1-mini"
 }
