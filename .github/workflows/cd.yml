@@ -14,7 +14,7 @@ concurrency:
 env:
   DEPLOYMENT_ENV: dev
 jobs:
-  jobs: null
+
   infrastructure:
     name: Deploy Azure Infrastructure
     runs-on: ubuntu-latest
