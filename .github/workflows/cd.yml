@@ -1,23 +1,20 @@
+---
 name: ITT AI - Continuous Deployment
-
 on:
   push:
     branches:
       - main
-  workflow_dispatch:
-
+  workflow_dispatch: null
 permissions:
   id-token: write
   contents: read
-
 concurrency:
   group: itt-ai-dev
   cancel-in-progress: false
-
 env:
   DEPLOYMENT_ENV: dev
-
 jobs:
+  jobs: null
   infrastructure:
     name: Deploy Azure Infrastructure
     runs-on: ubuntu-latest
@@ -26,7 +23,9 @@ jobs:
     outputs:
       search_endpoint: ${{ steps.deploy.outputs.search_endpoint }}
     steps:
-      - name: Diagnose ARM Parameter File
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+      - name: Verify Infrastructure Files
         shell: bash
         run: |
           set -euo pipefail
@@ -34,51 +33,25 @@ jobs:
           echo "Current directory:"
           pwd
 
+          echo "Current branch:"
+          echo "$GITHUB_REF_NAME"
+
+          echo "Repository files:"
+          ls -la
+
           echo "Infrastructure files:"
           ls -la infrastructure/
 
-          echo "Checking parameter file..."
+          test -f infrastructure/main.bicep
+          test -f infrastructure/dev.parameters.json
 
-          if [[ ! -f infrastructure/dev.parameters.json ]]; then
-            echo "::error::Parameter file not found"
-            exit 1
-          fi
-
-          echo "Validating JSON syntax..."
-
-          python -m json.tool \
-            infrastructure/dev.parameters.json > /dev/null
-
-          echo "JSON syntax is valid."
-
-          echo "Checking required parameters..."
-
-          python - <<'PY'
-          import json
-
-          path = "infrastructure/dev.parameters.json"
-
-          with open(path, encoding="utf-8-sig") as f:
-              data = json.load(f)
-
-          print("Schema:", data.get("$schema"))
-          print("Parameters:", list(data.get("parameters", {})))
-
-          resources = data["parameters"]["resources"]["value"]
-
-          print("Resource configurations:", list(resources))
-          PY
-
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
+          echo "Infrastructure files verified."
       - name: Azure Login using OIDC
         uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
       - name: Deploy Bicep and Capture Search Endpoint
         id: deploy
         shell: bash
@@ -86,10 +59,7 @@ jobs:
           AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
         run: |
           set -euo pipefail
-          if [[ -z "$AZURE_RESOURCE_GROUP" ]]; then
-            echo '::error::Missing AZURE_RESOURCE_GROUP'
-            exit 1
-          fi
+
           SEARCH_ENDPOINT=$(az deployment group create \
             --resource-group "$AZURE_RESOURCE_GROUP" \
             --template-file infrastructure/main.bicep \
@@ -97,37 +67,33 @@ jobs:
             --name "itt-ai-${GITHUB_RUN_ID}" \
             --query 'properties.outputs.searchEndpoint.value' \
             --output tsv)
-          if [[ -z "$SEARCH_ENDPOINT" || "$SEARCH_ENDPOINT" == 'null' ]]; then
-            echo '::error::Search endpoint missing from Bicep outputs.'
+
+          if [[ -z "$SEARCH_ENDPOINT" || "$SEARCH_ENDPOINT" == "null" ]]; then
+            echo "::error::Search endpoint missing."
             exit 1
           fi
-          echo "search_endpoint=$SEARCH_ENDPOINT" >> "$GITHUB_OUTPUT"
-          echo "Search endpoint: $SEARCH_ENDPOINT"
 
+          echo "search_endpoint=$SEARCH_ENDPOINT" >> "$GITHUB_OUTPUT"
   foundry:
     name: Deploy Search Indexes and Foundry Agent
     needs: infrastructure
     runs-on: ubuntu-latest
     environment: dev
     timeout-minutes: 30
-
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
           cache: pip
           cache-dependency-path: foundry-agent/requirements.txt
-
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r foundry-agent/requirements.txt
           python -m pip install azure-identity requests
-
       - name: Validate Deployment Configuration
         shell: bash
         env:
@@ -136,48 +102,55 @@ jobs:
           AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
           AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
           AZURE_AI_PROJECT_ENDPOINT: ${{ vars.FOUNDRY_PROJECT_ENDPOINT }}
-        run: |
+        run: >
           set -euo pipefail
+
           for variable in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_RESOURCE_GROUP AZURE_AI_PROJECT_ENDPOINT; do
             if [[ -z "${!variable}" ]]; then
               echo "::error::Missing configuration: $variable"
               exit 1
             fi
           done
-          test -f infrastructure/main.bicep
-          test -f infrastructure/dev.parameters.json
-          test -f search/create_index.py
-          test -d search/indexes
-          test -f foundry-agent/deploy_agent.py
-          test -f foundry-agent/test_agent.py
-          test -f foundry-agent/config.json
-          test -f foundry-agent/instructions.md
-          echo 'Deployment configuration validated.'
 
+          test -f infrastructure/main.bicep
+
+          test -f infrastructure/dev.parameters.json
+
+          test -f search/create_index.py
+
+          test -d search/indexes
+
+          test -f foundry-agent/deploy_agent.py
+
+          test -f foundry-agent/test_agent.py
+
+          test -f foundry-agent/config.json
+
+          test -f foundry-agent/instructions.md
+
+          echo 'Deployment configuration validated.'
       - name: Azure Login using OIDC
         uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
       - name: Verify Azure Authentication
         shell: bash
-        run: |
+        run: >
           set -euo pipefail
-          az account show --query '{Subscription:id,Tenant:tenantId}' --output table
 
+          az account show --query '{Subscription:id,Tenant:tenantId}' --output table
       - name: Deploy Azure AI Search Indexes
         shell: bash
         env:
           SEARCH_ENDPOINT: ${{ needs.infrastructure.outputs.search_endpoint }}
-          SEARCH_API_VERSION: '2024-07-01'
+          SEARCH_API_VERSION: 2024-07-01
         run: |
           set -euo pipefail
           echo 'Deploying Azure AI Search indexes...'
           python search/create_index.py
           echo 'Azure AI Search index deployment completed.'
-
       - name: Deploy Foundry Agent
         shell: bash
         env:
@@ -187,7 +160,6 @@ jobs:
           echo 'Starting Foundry agent deployment...'
           python foundry-agent/deploy_agent.py
           echo 'Foundry agent deployment completed.'
-
       - name: Foundry Deployment Summary
         if: success()
         shell: bash
@@ -198,7 +170,6 @@ jobs:
           echo '- Search Indexes: Deployed' >> "$GITHUB_STEP_SUMMARY"
           echo '- Foundry Agent: Deployed' >> "$GITHUB_STEP_SUMMARY"
           echo '- Deployment: Successful' >> "$GITHUB_STEP_SUMMARY"
-
   validate:
     name: Validate Foundry Agent
     runs-on: ubuntu-latest
@@ -206,30 +177,25 @@ jobs:
     timeout-minutes: 20
     needs:
       - foundry
-
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
           cache: pip
           cache-dependency-path: foundry-agent/requirements.txt
-
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r foundry-agent/requirements.txt
-
       - name: Azure Login using OIDC
         uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
       - name: Test Foundry Agent
         shell: bash
         env:
@@ -239,7 +205,6 @@ jobs:
           echo 'Running Foundry agent smoke test...'
           python foundry-agent/test_agent.py
           echo 'Foundry agent smoke test passed.'
-
       - name: Validation Summary
         if: success()
         shell: bash
@@ -248,7 +213,6 @@ jobs:
           echo '' >> "$GITHUB_STEP_SUMMARY"
           echo '- Environment: DEV' >> "$GITHUB_STEP_SUMMARY"
           echo '- Smoke Test: Passed' >> "$GITHUB_STEP_SUMMARY"
-
   summary:
     name: Deployment Summary
     runs-on: ubuntu-latest
@@ -257,7 +221,6 @@ jobs:
       - foundry
       - validate
     if: always()
-
     steps:
       - name: Generate Deployment Summary
         shell: bash
@@ -265,17 +228,26 @@ jobs:
           INFRA_RESULT: ${{ needs.infrastructure.result }}
           FOUNDRY_RESULT: ${{ needs.foundry.result }}
           VALIDATION_RESULT: ${{ needs.validate.result }}
-        run: |
+        run: >
           set -euo pipefail
+
           echo '## ITT AI DEV Deployment Summary' >> "$GITHUB_STEP_SUMMARY"
+
           echo '' >> "$GITHUB_STEP_SUMMARY"
+
           echo '| Component | Status |' >> "$GITHUB_STEP_SUMMARY"
+
           echo '|-----------|--------|' >> "$GITHUB_STEP_SUMMARY"
+
           echo "| Infrastructure | $INFRA_RESULT |" >> "$GITHUB_STEP_SUMMARY"
+
           echo "| Search Indexes and Foundry Agent | $FOUNDRY_RESULT |" >> "$GITHUB_STEP_SUMMARY"
+
           echo "| Agent Validation | $VALIDATION_RESULT |" >> "$GITHUB_STEP_SUMMARY"
+
           if [[ "$INFRA_RESULT" != 'success' || "$FOUNDRY_RESULT" != 'success' || "$VALIDATION_RESULT" != 'success' ]]; then
             echo '::error::ITT AI deployment failed.'
             exit 1
           fi
+
           echo 'ITT AI deployment completed successfully.'
