@@ -120,7 +120,7 @@ jobs:
       - name: Deploy Foundry Agent
         shell: bash
         env:
-          AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+          AZURE_AI_PROJECT_ENDPOINT: ${{ vars.FOUNDRY_PROJECT_ENDPOINT }}
         run: |
           set -euo pipefail
 
@@ -191,7 +191,7 @@ jobs:
       - name: Test Foundry Agent
         shell: bash
         env:
-          AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+          AZURE_AI_PROJECT_ENDPOINT: ${{ vars.FOUNDRY_PROJECT_ENDPOINT }}
         run: |
           set -euo pipefail
 
