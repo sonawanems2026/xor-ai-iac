@@ -21,11 +21,11 @@ resource search 'Microsoft.Search/searchServices@2023-11-01' existing = {
   scope: resourceGroup(resources.aiSearch.resourceGroup)
 }
 
-// Existing Container Apps Environment
-resource containerEnv 'Microsoft.App/managedEnvironments@2024-03-01' existing = {
-  name: resources.containerAppEnvironment.name
-  scope: resourceGroup(resources.containerAppEnvironment.resourceGroup)
-}
+// // Existing Container Apps Environment
+// resource containerEnv 'Microsoft.App/managedEnvironments@2024-03-01' existing = {
+//   name: resources.containerAppEnvironment.name
+//   scope: resourceGroup(resources.containerAppEnvironment.resourceGroup)
+// }
 
 // Existing Azure Key Vault
 resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
@@ -34,10 +34,10 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
 }
 
 // Existing Application Insights
-resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
-  name: resources.applicationInsights.name
-  scope: resourceGroup(resources.applicationInsights.resourceGroup)
-}
+// resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
+//   name: resources.applicationInsights.name
+//   scope: resourceGroup(resources.applicationInsights.resourceGroup)
+// }
 
 
 // =====================================================
