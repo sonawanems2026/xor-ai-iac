@@ -1,0 +1,59 @@
+{
+    "contentVersion":  "1.0.0.0",
+    "$schema":  "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+    "parameters":  {
+                       "resources":  {
+                                         "value":  {
+
+                                                       "logAnalytics":  {
+                                                                            "existing":  true,
+                                                                            "name":  "law-sre-poc",
+                                                                            "resourceGroup":  "rg-ManojS"
+                                                                        },
+                                                       "aiSearch":  {
+                                                                        "existing":  true,
+                                                                        "name":  "srch-itt-ai-dev-001",
+                                                                        "resourceGroup":  "rg-ManojS",
+                                                                        "sku":  "basic",
+                                                                        "indexName":  "idx-password-policy-dev"
+                                                                    },
+
+                                                       "keyVault":  {
+                                                                        "existing":  true,
+                                                                        "name":  "kv-itt-ai-dev-001",
+                                                                        "resourceGroup":  "rg-ManojS"
+                                                                    },
+                                                       "applicationInsights":  {
+                                                                                   "existing":  true,
+                                                                                   "name":  "appi-itt-ai-dev-001",
+                                                                                   "resourceGroup":  "rg-ManojS"
+                                                                               },
+                                                       "foundry":  {
+                                                                       "existing":  false,
+                                                                       "name":  "aif-itt-ai-dev-001",
+                                                                       "projectName":  "itt-password-policy-dev",
+                                                                       "sku":  "S0",
+                                                                      "models": {
+  "chat": {
+    "deploymentName": "gpt-4.1-mini",
+    "modelName": "gpt-4.1-mini",
+    "modelVersion": "2025-04-14",
+    "sku": "GlobalStandard",
+    "capacity": 10
+  },
+  "embedding": {
+    "deploymentName": "text-embedding-3-small",
+    "modelName": "text-embedding-3-small",
+    "modelVersion": "1",
+    "sku": "GlobalStandard",
+    "capacity": 10
+  }
+}
+                                                                   }
+                                                   }
+                                     },
+                       "location":  {
+                                        "value":  "eastus"
+                                    }
+                   }
+}
