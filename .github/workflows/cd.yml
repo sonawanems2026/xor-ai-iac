@@ -21,65 +21,40 @@ env:
 
 jobs:
 
-  # ==================================================
-  # JOB 1: Deploy Azure Infrastructure
-  # ==================================================
+  deploy-dev:
 
-  infrastructure:
-    name: Deploy Infrastructure
+    name: Deploy Foundry Agent to DEV
+
     runs-on: ubuntu-latest
     environment: dev
 
-    outputs:
-      deployment_status: ${{ steps.deploy.outputs.status }}
+    timeout-minutes: 30
 
-    steps:
-
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Azure Login
-        uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Deploy Bicep Infrastructure
-        id: deploy
+    defaults:
+      run:
         shell: bash
-        run: |
-          echo "Deploying ITT AI Infrastructure..."
+        working-directory: ./foundry-agent
 
-          az deployment group create \
-            --name "itt-ai-${DEPLOYMENT_ENV}-${GITHUB_RUN_ID}" \
-            --resource-group "$RESOURCE_GROUP" \
-            --template-file infrastructure/main.bicep \
-            --parameters @infrastructure/dev.parameters.json
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-          echo "status=success" >> "$GITHUB_OUTPUT"
+      AZURE_LOCATION: eastus
 
-      - name: Infrastructure Deployment Summary
-        run: |
-          echo "### Infrastructure Deployment" >> "$GITHUB_STEP_SUMMARY"
-          echo "Environment: DEV" >> "$GITHUB_STEP_SUMMARY"
-          echo "Resource Group: $RESOURCE_GROUP" >> "$GITHUB_STEP_SUMMARY"
-          echo "Status: Success" >> "$GITHUB_STEP_SUMMARY"
+      AZURE_AI_PROJECT_ID: /subscriptions/56811085-bd0b-4eef-aa68-26af7ea2c4e7/resourceGroups/rg-ManojS/providers/Microsoft.CognitiveServices/accounts/aif-itt-ai-dev-001/projects/itt-password-policy-dev
 
+      FOUNDRY_PROJECT_ENDPOINT: https://aif-itt-ai-dev-001.services.ai.azure.com/api/projects/itt-password-policy-dev
 
-  # ==================================================
-  # JOB 2: Deploy Foundry Agent
-  # ==================================================
+      AZURE_ENV_NAME: itt-ai-dev
 
-  foundry:
-    name: Deploy Foundry Agent
-    runs-on: ubuntu-latest
-    environment: dev
-
-    needs:
-      - infrastructure
+      AGENT_NAME: itt-password-policy-agent-dev
 
     steps:
+
+      # ==========================================
+      # 1. Checkout
+      # ==========================================
 
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -109,13 +84,28 @@ jobs:
           AZURE_AI_MODEL_DEPLOYMENT_NAME: ${{ vars.AZURE_AI_MODEL_DEPLOYMENT_NAME }}
           FOUNDRY_AGENT_NAME: ${{ vars.FOUNDRY_AGENT_NAME }}
         run: |
-          echo "Starting Foundry Agent Deployment..."
+          set -euo pipefail
 
-          python foundry-agent/deploy_agent.py
+          test -f azure.yaml
 
-          echo "Foundry deployment completed."
+          for key in \
+            AZURE_CLIENT_ID \
+            AZURE_TENANT_ID \
+            AZURE_SUBSCRIPTION_ID \
+            AZURE_AI_PROJECT_ID \
+            FOUNDRY_PROJECT_ENDPOINT
+          do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Missing configuration: $key"
+              exit 1
+            fi
+          done
 
-      - name: Foundry Deployment Summary
+      # ==========================================
+      # 5. Authenticate Using GitHub OIDC
+      # ==========================================
+
+      - name: Azure Authentication
         run: |
           echo "### Foundry Agent Deployment" >> "$GITHUB_STEP_SUMMARY"
           echo "Environment: DEV" >> "$GITHUB_STEP_SUMMARY"
@@ -160,19 +150,19 @@ jobs:
           AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
           FOUNDRY_AGENT_NAME: ${{ vars.FOUNDRY_AGENT_NAME }}
         run: |
-          echo "Validating Foundry Agent..."
+          azd deploy --all --no-prompt
 
-          python foundry-agent/test_agent.py
+      # ==========================================
+      # 8. Verify Agent
+      # ==========================================
 
       - name: Validation Summary
         run: |
-          echo "### Foundry Validation" >> "$GITHUB_STEP_SUMMARY"
-          echo "Status: Success" >> "$GITHUB_STEP_SUMMARY"
+          azd ai agent show "$AGENT_NAME" --no-prompt
 
-
-  # ==================================================
-  # JOB 4: Final Deployment Summary
-  # ==================================================
+      # ==========================================
+      # 9. Smoke Test
+      # ==========================================
 
   summary:
     name: Deployment Summary
@@ -193,20 +183,6 @@ jobs:
           FOUNDRY_RESULT: ${{ needs.foundry.result }}
           VALIDATION_RESULT: ${{ needs.validate.result }}
         run: |
-          echo "## ITT AI Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-
-          echo "| Component | Status |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|-----------|--------|" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Infrastructure | $INFRA_RESULT |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Foundry Agent | $FOUNDRY_RESULT |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Validation | $VALIDATION_RESULT |" >> "$GITHUB_STEP_SUMMARY"
-
-          if [[ "$INFRA_RESULT" != "success" ||
-                "$FOUNDRY_RESULT" != "success" ||
-                "$VALIDATION_RESULT" != "success" ]]; then
-            echo "Deployment failed or was incomplete."
-            exit 1
-          fi
-
-          echo "Deployment completed successfully."
+          azd ai agent invoke \
+            "$AGENT_NAME" \
+            "According to the password policy, what is the minimum password length
