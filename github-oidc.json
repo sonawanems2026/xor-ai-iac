@@ -1,9 +1,0 @@
-{
-    "subject":  "repo:sonawanems2026@367486892/xor-ai-iac@1491560922:environment:dev",
-    "audiences":  [
-                      "api://AzureADTokenExchange"
-                  ],
-    "issuer":  "https://token.actions.githubusercontent.com",
-    "name":  "github-dev",
-    "description":  "ITT AI GitHub Actions DEV OIDC"
-}
