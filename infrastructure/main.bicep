@@ -7,11 +7,7 @@ param resources object
 // EXISTING AZURE RESOURCES
 // =====================================================
 
-// Existing Azure Container Registry
-resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
-  name: resources.containerRegistry.name
-  scope: resourceGroup(resources.containerRegistry.resourceGroup)
-}
+
 
 // Existing Log Analytics Workspace
 resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
@@ -64,7 +60,7 @@ module foundry './modules/foundry.bicep' = {
 
 // Existing Resources
 
-output acrLoginServer string = acr.properties.loginServer
+
 
 output logAnalyticsId string = law.id
 
