@@ -26,6 +26,49 @@ jobs:
     outputs:
       search_endpoint: ${{ steps.deploy.outputs.search_endpoint }}
     steps:
+      - name: Diagnose ARM Parameter File
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Current directory:"
+          pwd
+
+          echo "Infrastructure files:"
+          ls -la infrastructure/
+
+          echo "Checking parameter file..."
+
+          if [[ ! -f infrastructure/dev.parameters.json ]]; then
+            echo "::error::Parameter file not found"
+            exit 1
+          fi
+
+          echo "Validating JSON syntax..."
+
+          python -m json.tool \
+            infrastructure/dev.parameters.json > /dev/null
+
+          echo "JSON syntax is valid."
+
+          echo "Checking required parameters..."
+
+          python - <<'PY'
+          import json
+
+          path = "infrastructure/dev.parameters.json"
+
+          with open(path, encoding="utf-8-sig") as f:
+              data = json.load(f)
+
+          print("Schema:", data.get("$schema"))
+          print("Parameters:", list(data.get("parameters", {})))
+
+          resources = data["parameters"]["resources"]["value"]
+
+          print("Resource configurations:", list(resources))
+          PY
+
       - name: Checkout Repository
         uses: actions/checkout@v4
 
