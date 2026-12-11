@@ -41,10 +41,7 @@ def load_configuration():
 
     endpoint = os.environ["AZURE_AI_PROJECT_ENDPOINT"]
 
-    agent_name = os.getenv(
-        "FOUNDRY_AGENT_NAME",
-        config["agent_name"]
-    )
+    agent_name = config["agent_name"]
 
     model = os.getenv(
         "AZURE_AI_MODEL_DEPLOYMENT_NAME",
@@ -243,4 +240,12 @@ def deploy_agent():
             f"Action: {deployment_action}"
         )
 
+
+        print(f"Version: {deployed_agent.version}")
+        print(f"Agent ID: {deployed_agent.id}")
+        print("--------------------------------")
+
+
+if __name__ == "__main__":
+    deploy_agent()
     
